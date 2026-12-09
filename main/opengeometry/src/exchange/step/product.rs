@@ -41,7 +41,12 @@ pub(super) fn emit_representations(
         .collect()
 }
 
-pub(super) fn emit_products(writer: &mut Part21Writer, names: &[&str], representations: &[usize]) {
+pub(super) fn emit_products(
+    writer: &mut Part21Writer,
+    names: &[&str],
+    representations: &[usize],
+) -> Vec<usize> {
+    let mut definitions = Vec::with_capacity(names.len());
     let app = writer.add_entity("APPLICATION_CONTEXT('automotive design')");
     writer.add_entity(format!(
         "APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{app})"
@@ -68,5 +73,7 @@ pub(super) fn emit_products(writer: &mut Part21Writer, names: &[&str], represent
         writer.add_entity(format!(
             "SHAPE_DEFINITION_REPRESENTATION(#{shape},#{representation})"
         ));
+        definitions.push(definition);
     }
+    definitions
 }

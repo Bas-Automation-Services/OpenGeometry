@@ -1,3 +1,4 @@
+mod assembly;
 mod body;
 mod entities;
 mod product;
@@ -5,6 +6,7 @@ mod report;
 #[cfg(test)]
 mod tests;
 
+pub use assembly::{StepInstance, StepPart};
 pub(crate) use report::{StepBodyInput, StepExportFailure};
 pub use report::{StepBodyReport, StepExportReport, StepReport, StepSkipped};
 
@@ -12,6 +14,7 @@ use super::preflight::preflight;
 use super::unit::Scale;
 use crate::brep::{BrepEnvelope, GeometryError};
 use crate::exchange::part21::Part21Writer;
+use assembly::{emit_assembly, AssemblyInput};
 use body::{emit_body, BodyEmission};
 use product::{emit_context, emit_products, emit_representations};
 
@@ -58,6 +61,57 @@ pub fn export_step_in(
     ))
 }
 
+pub fn export_step_assembly_in(
+    name: &str,
+    parts: &[StepPart<'_>],
+    instances: &[StepInstance<'_>],
+    model_unit: &str,
+    unit: &str,
+) -> Result<(String, StepExportReport), GeometryError> {
+    if let Some(instance) = instances
+        .iter()
+        .find(|instance| instance.part >= parts.len())
+    {
+        return Err(GeometryError::InvalidGeometry(format!(
+            "STEP instance {} names part {} of {}",
+            instance.name,
+            instance.part,
+            parts.len()
+        )));
+    }
+    let bodies = parts
+        .iter()
+        .map(|part| StepBodyInput {
+            og_id: part.name,
+            shape_id: &part.brep.id,
+            shape_revision: part.brep.revision,
+            brep: part.brep,
+        })
+        .collect::<Vec<_>>();
+    let header = StepHeader {
+        model_unit,
+        unit,
+        up_axis: "Z",
+        name,
+        timestamp: "1970-01-01T00:00:00",
+    };
+    let assembly = AssemblyInput {
+        name,
+        parts,
+        instances,
+    };
+    write_step(
+        &bodies,
+        &header,
+        Vec::new(),
+        |writer, emitted, context, scale| {
+            emit_assembly(writer, &assembly, emitted, context, scale);
+            parts.len() + 1
+        },
+    )
+    .map_err(|failure| failure.error)
+}
+
 pub(crate) fn export_bodies(
     bodies: &[StepBodyInput<'_>],
     model_unit: &str,
@@ -67,15 +121,45 @@ pub(crate) fn export_bodies(
     timestamp: &str,
     skipped: Vec<StepSkipped>,
 ) -> Result<(String, StepExportReport), StepExportFailure> {
-    let scale = Scale::between(model_unit, unit)?;
+    let header = StepHeader {
+        model_unit,
+        unit,
+        up_axis,
+        name,
+        timestamp,
+    };
+    write_step(bodies, &header, skipped, |writer, emitted, context, _| {
+        let representations = emit_representations(writer, emitted, context);
+        let names = bodies.iter().map(|body| body.og_id).collect::<Vec<_>>();
+        emit_products(writer, &names, &representations);
+        bodies.len()
+    })
+}
+
+struct StepHeader<'a> {
+    model_unit: &'a str,
+    unit: &'a str,
+    up_axis: &'a str,
+    name: &'a str,
+    timestamp: &'a str,
+}
+
+fn write_step(
+    bodies: &[StepBodyInput<'_>],
+    header: &StepHeader<'_>,
+    skipped: Vec<StepSkipped>,
+    emit_structure: impl FnOnce(&mut Part21Writer, &[BodyEmission], usize, Scale) -> usize,
+) -> Result<(String, StepExportReport), StepExportFailure> {
+    let unit = header.unit;
+    let scale = Scale::between(header.model_unit, unit)?;
     if bodies.is_empty() {
         return Err(
             GeometryError::InvalidGeometry("STEP export has no solid bodies".into()).into(),
         );
     }
     let mut writer = Part21Writer::new("AUTOMOTIVE_DESIGN");
-    writer.set_file_name(name);
-    writer.set_timestamp(timestamp);
+    writer.set_file_name(header.name);
+    writer.set_timestamp(header.timestamp);
     writer.set_description("OpenGeometry analytic BRep");
     let context2 =
         writer.add_entity("(GEOMETRIC_REPRESENTATION_CONTEXT(2) REPRESENTATION_CONTEXT('',''))");
@@ -85,9 +169,7 @@ pub(crate) fn export_bodies(
         .map(|body| body.exchange_bound)
         .fold(0.0_f64, f64::max);
     let context = emit_context(&mut writer, unit, bound, scale);
-    let representations = emit_representations(&mut writer, &emitted, context);
-    let names = bodies.iter().map(|body| body.og_id).collect::<Vec<_>>();
-    emit_products(&mut writer, &names, &representations);
+    let products = emit_structure(&mut writer, &emitted, context, scale);
     let entities = writer.entity_count();
     if entities > 2_000_000 {
         return Err(
@@ -98,9 +180,9 @@ pub(crate) fn export_bodies(
     let body_reports = step_body_reports(bodies, &emitted, scale);
     let report = StepExportReport {
         unit: unit.into(),
-        up_axis: up_axis.into(),
-        timestamp: timestamp.into(),
-        products: bodies.len(),
+        up_axis: header.up_axis.into(),
+        timestamp: header.timestamp.into(),
+        products,
         solids: emitted.iter().map(|body| body.solids.len()).sum(),
         faces: emitted.iter().map(|body| body.faces).sum(),
         edges: emitted.iter().map(|body| body.edges).sum(),

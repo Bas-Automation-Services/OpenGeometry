@@ -1,4 +1,5 @@
 mod acceptance;
+mod assembly;
 mod fixtures;
 mod graph_stored_step;
 mod half_space;
