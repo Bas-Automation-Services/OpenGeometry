@@ -78,7 +78,9 @@ impl BrepEnvelope {
     /// collapsed edge or an unknown id.
     pub fn edge_curve(&self, edge_id: u32) -> Option<(&CurveGeometry, Interval)> {
         match self.topology.edges.get(edge_id as usize)?.geometry {
-            EdgeGeometry::Curve { curve, range } => Some((self.geometry.curves.get(curve as usize)?, range)),
+            EdgeGeometry::Curve { curve, range } => {
+                Some((self.geometry.curves.get(curve as usize)?, range))
+            }
             EdgeGeometry::Collapsed { .. } => None,
         }
     }
@@ -86,7 +88,10 @@ impl BrepEnvelope {
     /// True when the edge only closes a periodic surface's chart (the seam of
     /// a full cylinder): not an edge of the shape.
     pub fn edge_is_seam(&self, edge_id: u32) -> bool {
-        self.topology.edges.get(edge_id as usize).is_some_and(|e| e.chart_seam)
+        self.topology
+            .edges
+            .get(edge_id as usize)
+            .is_some_and(|e| e.chart_seam)
     }
 
     /// The faces on either side of an edge (`None` on a free side).

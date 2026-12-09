@@ -1,5 +1,8 @@
 use super::entities::real;
-use super::{export_bodies, export_step, export_step_in, StepBodyInput};
+use super::{
+    export_bodies, export_step, export_step_assembly_in, export_step_in, StepBodyInput,
+    StepInstance, StepPart,
+};
 use crate::brep::{
     coarse_accuracy, wrapped_sector, Accuracy, BrepEnvelope, Curve, CurveGeometry, EdgeGeometry,
     Frame3, GeometryError, IntersectionDefinition, IntersectionSide, PcurveGeometry, Surface,
@@ -418,4 +421,23 @@ fn hole_bounds_run_clockwise_about_the_face_normal() {
             assert_eq!(turn, expected, "{kind} runs the wrong way");
         }
     }
+}
+
+#[test]
+fn assembly_placements_scale_with_the_file_unit() {
+    let plate = millimetre_plate();
+    let parts = [StepPart {
+        name: "plate",
+        brep: &plate,
+    }];
+    let instances = [StepInstance {
+        name: "plate:1",
+        part: 0,
+        placement: Frame3::from_axis([300.0, 0.0, 200.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+            .unwrap(),
+    }];
+    let (metres, _) =
+        export_step_assembly_in("frame", &parts, &instances, "millimetre", "metre").unwrap();
+    assert!(metres.contains(&corner(0.3, 0.0, 0.2)));
+    assert!(metres.contains(&corner(0.1, 0.05, 0.009)));
 }

@@ -8,5 +8,6 @@ mod unit;
 
 pub(super) use step::{export_bodies, StepBodyInput, StepExportFailure};
 pub use step::{
-    export_step, export_step_in, StepBodyReport, StepExportReport, StepReport, StepSkipped,
+    export_step, export_step_assembly_in, export_step_in, StepBodyReport, StepExportReport,
+    StepInstance, StepPart, StepReport, StepSkipped,
 };
