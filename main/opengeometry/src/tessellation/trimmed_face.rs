@@ -198,7 +198,7 @@ fn shift_periodic_holes(
 fn general_curved_trimmed_face(
     brep: &BrepEnvelope,
     face: &Face,
-    _desired: [usize; 2],
+    desired: [usize; 2],
     loops: &[Vec<([f64; 2], Point3)>],
     error: f64,
     mesh: &mut Tessellation,
@@ -222,7 +222,8 @@ fn general_curved_trimmed_face(
     }
     let surface = brep.geometry.surface(face.surface)?;
     let metric = uv_metric(surface, &uv[..loops[0].len()])?;
-    let mut triangulation = triangulate(brep, &mut uv, loops, metric, &boundary_edges)?;
+    let shape = cell_metric(face.trim.uv_bounds, desired);
+    let mut triangulation = triangulate(brep, &mut uv, loops, metric, shape, &boundary_edges)?;
     triangulation.flip(&uv, triangulation.free_edges());
     let mut queue = triangulation.free_edges();
     while let Some((a, b)) = queue.pop() {
@@ -317,6 +318,7 @@ fn triangulate<'a>(
     uv: &mut [[f64; 2]],
     loops: &[Vec<([f64; 2], Point3)>],
     metric: [f64; 2],
+    shape: [f64; 2],
     boundary_edges: &'a BTreeSet<(usize, usize)>,
 ) -> Result<Triangulation<'a>, GeometryError> {
     let tolerance = metric.map(|scale| brep.accuracy.geometric / scale);
@@ -342,7 +344,7 @@ fn triangulate<'a>(
         .into_iter()
         .map(|triangle| triangle.map(|index| kept[index]))
         .collect();
-    let mut triangulation = Triangulation::new(triangles, metric, boundary_edges);
+    let mut triangulation = Triangulation::new(triangles, shape, boundary_edges);
     for (ring, corners) in rings.iter().zip(&corners) {
         let next = |index: usize| ring.start + (index - ring.start + 1) % ring.len();
         for (k, &corner) in corners.iter().enumerate() {
@@ -355,6 +357,10 @@ fn triangulate<'a>(
         }
     }
     Ok(triangulation)
+}
+
+fn cell_metric(bounds: [Interval; 2], desired: [usize; 2]) -> [f64; 2] {
+    [0, 1].map(|axis| desired[axis].max(1) as f64 / bounds[axis].width())
 }
 
 fn uv_metric(surface: &SurfaceGeometry, outer: &[[f64; 2]]) -> Result<[f64; 2], GeometryError> {

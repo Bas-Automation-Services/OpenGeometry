@@ -134,3 +134,14 @@ fn a_trim_run_off_its_corner_vertex_by_rounding_tessellates() {
         tessellate(&noisy, 0.01, 1_000_000).unwrap();
     }
 }
+
+#[test]
+fn a_long_curved_face_with_a_curved_trim_keeps_its_grid_shape() {
+    let body = holed_quarter_tube();
+    let mesh = tessellate(&body, 0.001, 1_000_000).unwrap();
+    assert!(
+        mesh.indices.len() / 3 < 2_000,
+        "{} triangles",
+        mesh.indices.len() / 3
+    );
+}
