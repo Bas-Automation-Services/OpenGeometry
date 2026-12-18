@@ -21,7 +21,7 @@ pub use bounds::PatchBounds;
 pub use builder::{
     boundary, plane_boundary, projected_boundary, uv_conic, uv_line, Builder, Use, UvCurve,
 };
-pub(super) use builder::{dimensions, padded_uv_bounds, WireUse};
+pub(super) use builder::{dimensions, padded_uv_bounds, BuiltFaceId, WireUse};
 #[cfg(test)]
 pub(super) use builder::{wrapped_sector, SECTOR};
 pub use error::GeometryError;
